@@ -1,0 +1,35 @@
+# Java and Maven
+**/target/
+*.class
+*.log
+
+# Frontend
+**/node_modules/
+**/dist/
+**/build/
+**/.vite/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Spring Boot local configuration
+**/application-local.properties
+**/application-local.yml
+**/application-local.yaml
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Test coverage
+**/coverage/
