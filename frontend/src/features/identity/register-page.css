@@ -1,0 +1,36 @@
+.register-intro { text-align: center; margin-bottom: clamp(.65rem, 1.8vh, 1rem); }
+.register-emblem { width: clamp(2.75rem, 7vh, 3.9rem); aspect-ratio: 1; display: grid; place-items: center; margin-inline: auto; border-radius: .9rem; color: var(--civic-brand); background: var(--civic-mint); }
+.register-emblem .register-icon { width: 68%; height: 68%; stroke-width: 2.5; }
+.register h1 { margin: .45rem 0 .3rem; font-size: clamp(1.5rem, 4vh, 2.2rem); font-weight: 800; }
+.register-intro p { margin: 0; color: var(--civic-muted); font-size: clamp(.85rem, 2vh, 1.125rem); }
+.register-icon { width: 1.35rem; height: 1.35rem; flex: none; }
+.register .field { margin-bottom: clamp(.4rem, 1.35vh, .75rem); }
+.register-label { display: flex; align-items: baseline; gap: .25rem; margin-bottom: .16rem; }
+.register label { margin: 0; font-weight: 750; font-size: .98rem; }
+.register-required { color: var(--civic-error); }
+.register .input-row { gap: clamp(.35rem, 1.1vw, .95rem); align-items: center; padding-inline: clamp(.55rem, 1.25vw, 1rem); border: 1px solid var(--civic-border); border-radius: .6rem; color: var(--civic-muted); }
+.register .input-row:has(input[aria-invalid="true"]) { border-color: var(--civic-error); }
+.register .input-row:focus-within { outline: 2px solid var(--civic-brand); outline-offset: 1px; }
+.register input { min-height: clamp(2.2rem, 5.1vh, 2.8rem); padding: .27rem 0; border: 0; background: transparent; color: var(--civic-ink); outline: none; }
+.register input::placeholder { color: var(--civic-muted); opacity: 1; }
+.register-prefix { flex: none; padding-inline-end: clamp(.4rem, 1.3vw, 1.1rem); border-inline-end: 1px solid var(--civic-border); color: var(--civic-ink); }
+.register .visibility { display: grid; place-items: center; min-width: 1.85rem; min-height: 1.85rem; padding: 0; border: 0; background: transparent; color: var(--civic-muted); }
+.register-hint { display: flex; gap: .34rem; align-items: center; margin: .45rem 0 0; font-size: .8rem; }
+.register-hint .register-icon { width: .95rem; height: .95rem; }
+.register .primary { display: flex; align-items: center; justify-content: center; gap: .65rem; min-height: clamp(2.65rem, 6vh, 3.25rem); margin-top: clamp(.75rem, 3vh, 1.65rem); padding: .38rem; border-color: var(--civic-action); background: var(--civic-action); font-size: 1.16rem; font-weight: 800; }
+.register .primary:hover:enabled { background: var(--civic-action-hover); }
+.register .login-link { display: flex; align-items: center; gap: clamp(.25rem, 1.2vw, 1rem); margin: clamp(.8rem, 3.3vh, 1.75rem) 0 0; }
+.register .login-link::before, .register .login-link::after { content: ''; flex: 1; height: 1px; background: #ccd7da; }
+.register .login-link a { margin-inline-start: .35rem; color: var(--civic-brand); font-weight: 800; text-underline-offset: .22rem; }
+@media (max-height: 820px) and (min-width: 320px) {
+  .register form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(.6rem, 1.5vw, 1rem); }
+  .register form > * { grid-column: 1 / -1; }
+  .register form > .field:has(#fullName, #email) { grid-column: auto; }
+}
+@media (max-height: 740px) and (min-width: 580px) {
+  .register form > .field:has(#password, #confirmPassword) { grid-column: auto; }
+}
+@media (max-width: 420px) {
+  .register input { font-size: .9rem; }
+  .register .input-row > .register-icon { width: 1rem; }
+}

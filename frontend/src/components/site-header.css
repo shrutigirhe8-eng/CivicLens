@@ -1,0 +1,37 @@
+.site-header {
+  position: relative;
+  z-index: 1;
+  background: var(--civic-surface);
+  box-shadow: 0 4px 14px #0e493023;
+}
+.site-header-inner {
+  height: var(--civic-header-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.site-brand { display: flex; align-items: center; gap: 1.15rem; }
+.site-brand a { color: var(--civic-brand); text-decoration: none; font-size: clamp(1.35rem, 2vw, 1.9rem); font-weight: 850; letter-spacing: -.035em; }
+.site-brand span { padding-inline-start: 1.15rem; border-inline-start: 1px solid var(--civic-border); }
+.site-header-actions { display: flex; align-items: center; justify-content: flex-end; margin-inline-start: auto; flex-shrink: 0; }
+.site-header-actions nav { display: flex; align-items: center; gap: clamp(.5rem, 2vw, 2rem); }
+.site-header-link {
+  padding: .5rem clamp(.65rem, 1.7vw, 1.65rem);
+  border: 1px solid var(--civic-action);
+  border-radius: .75rem;
+  color: var(--civic-action);
+  font-weight: 750;
+  text-decoration: none;
+}
+.site-header-link:hover { background: var(--civic-mint); }
+.site-header-link.primary-link { background: var(--civic-action); color: var(--civic-surface); }
+.site-header-link.primary-link:hover { background: var(--civic-action-hover); }
+.account-help { position: relative; color: var(--civic-brand); }
+.account-help summary { display: flex; align-items: center; gap: .5rem; cursor: pointer; font-weight: 750; list-style: none; }
+.account-help summary::-webkit-details-marker { display: none; }
+.account-help summary span { width: 1.2rem; height: 1.2rem; display: grid; place-items: center; border: 2px solid; border-radius: 50%; font-size: .78rem; line-height: 1; }
+.account-help p { position: absolute; inset-inline-end: 0; width: min(15rem, 75vw); margin-top: .6rem; padding: .75rem; border: 1px solid var(--civic-border); border-radius: .65rem; background: var(--civic-surface); color: var(--civic-ink); font-size: .875rem; box-shadow: 0 4px 12px #0e493023; }
+@media (max-width: 560px) {
+  .site-brand span { display: none; }
+}

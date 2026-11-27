@@ -8,4 +8,9 @@ export default defineConfig({
     apply: 'serve',
   },
   plugins: [react()],
+  server: {
+    proxy: {
+      '/api': process.env.CIVICLENS_API_TARGET ?? 'http://127.0.0.1:8080',
+    },
+  },
 })

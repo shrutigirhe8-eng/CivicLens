@@ -1,0 +1,35 @@
+.account-frame {
+  min-height: calc(100vh - var(--civic-header-height));
+  display: flex;
+  flex-direction: column;
+  color: var(--civic-ink);
+}
+.account-scene {
+  flex: 1;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  overflow: clip;
+  padding-block: clamp(.75rem, 3.1vh, 1.75rem);
+  background: var(--civic-mint);
+}
+.account-scene::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -5px;
+  background: linear-gradient(180deg, #daf3e8aa, #e7f8f092 60%, #d2efe35c), var(--account-image) center 65% / cover no-repeat;
+  filter: blur(2.5px);
+}
+.account-card {
+  width: min(var(--civic-content-width), 41.75rem);
+  padding: clamp(1.35rem, 2.65vh, 1.8rem) clamp(1rem, 3.6vw, 2.9rem) clamp(1.35rem, 3.45vh, 2.1rem);
+  border-radius: clamp(1.15rem, 2.5vw, 2rem);
+  background: var(--civic-surface);
+  box-shadow: 0 12px 29px #193c302e;
+}
+@media (max-height: 700px) {
+  .account-scene { padding-block: .375rem; }
+  .account-card { padding-block: 1.025rem; }
+}
