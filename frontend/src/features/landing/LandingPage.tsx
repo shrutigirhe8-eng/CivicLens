@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import type { MouseEventHandler, Ref } from 'react'
+import { categories } from '../complaints/complaint-fields'
 import park from '../../../../docs/images/landing.png'
 import './landing.css'
 
@@ -51,7 +53,7 @@ export function LandingNavigation() {
 }
 
 const steps = [
-  ['megaphone', 'Report', 'Describe a civic issue with a photo and location.'],
+  ['megaphone', 'Report', 'Describe a civic issue and enter its location.'],
   ['chart', 'Analyze', 'AI-assisted categorization is intended to help route reports.'],
   ['pin', 'Track', 'Follow updates as the issue progresses.'],
   ['shield', 'Resolve', 'See when the issue has been addressed.'],
@@ -66,13 +68,13 @@ const benefits = [
 
 const examples = [
   ['Street lighting', 'Report a broken streetlight and share its location.', 'pin'],
-  ['Road maintenance', 'Describe a pothole and attach a photo to show where it is.', 'megaphone'],
+  ['Road maintenance', 'Describe a pothole and enter its location.', 'megaphone'],
   ['Neighborhood cleanliness', 'Flag a litter hotspot and follow the response.', 'people'],
   ['Public spaces', 'Share a park maintenance issue and check for updates.', 'shield'],
 ] as const
 
 const questions = [
-  ['What can I use today?', 'Create a citizen account, log in, and explore the dashboard. Complaint reporting and tracking are planned.'],
+  ['What can I use today?', 'Create a citizen account, log in, and submit a civic complaint. Tracking is planned.'],
   ['What kinds of issues will CivicLens support?', 'The reporting workflow is designed for local issues such as road damage, broken streetlights, and neighborhood cleanliness.'],
   ['Will I be able to track my report?', 'The planned workflow lets citizens follow a report from submission through resolution.'],
 ]
@@ -121,16 +123,25 @@ function UseCases() {
   )
 }
 
-function ActionLinks({ banner = false }: { banner?: boolean }) {
+function ActionLinks({ banner = false, onReport }: { banner?: boolean; onReport?: MouseEventHandler<HTMLAnchorElement> }) {
   return (
     <div className="landing-actions">
-      <a className="landing-button landing-solid" href="/register">{banner ? 'Sign Up Now' : 'Get Started — Sign Up'} <span aria-hidden="true">→</span></a>
+      <a className="landing-button landing-solid" href={onReport ? '/complaints/new' : '/register'} onClick={onReport}>
+        {onReport ? 'Report Issue' : banner ? 'Sign Up Now' : 'Get Started — Sign Up'} <span aria-hidden="true">→</span>
+      </a>
       <a className="landing-button landing-outline" href="/login">{banner ? 'Login' : 'Login to Your Account'}</a>
     </div>
   )
 }
 
-export default function LandingPage() {
+type Props = {
+  heading?: Ref<HTMLHeadingElement>
+  logoutStatus?: 'success' | 'failed' | null
+  onRetryLogout?: () => void
+  onReport?: MouseEventHandler<HTMLAnchorElement>
+}
+
+export default function LandingPage({ heading, logoutStatus, onRetryLogout, onReport }: Props) {
   const landing = useRef<HTMLDivElement>(null)
   const [progress, setProgress] = useState(1)
 
@@ -165,13 +176,19 @@ export default function LandingPage() {
   return (
     <div className="landing" ref={landing}>
       <main>
+        {logoutStatus && <div className="civic-container landing-logout-feedback">
+          <p role={logoutStatus === 'failed' ? 'alert' : 'status'}>
+            {logoutStatus === 'success' ? 'You’ve been logged out.' : 'Saved sign-in could not be cleared.'}
+          </p>
+          {logoutStatus === 'failed' && <button type="button" onClick={onRetryLogout}>Retry clearing saved sign-in</button>}
+        </div>}
         <section id="home" className="landing-hero" aria-labelledby="landing-title">
           <div className="civic-container landing-hero-grid">
             <div className="landing-hero-copy">
               <p className="landing-eyebrow"><span aria-hidden="true">✦</span> AI-Powered Civic Engagement</p>
-              <h1 id="landing-title">Report Civic Issues.<br /><span>Build Better Communities.</span></h1>
+              <h1 id="landing-title" ref={heading} tabIndex={-1}>Report Civic Issues.<br /><span>Build Better Communities.</span></h1>
               <p className="landing-intro">CivicLens empowers citizens to report civic problems, track their resolution, and work together for cleaner, safer and more livable neighborhoods.</p>
-              <ActionLinks />
+              <ActionLinks onReport={onReport} />
               <ul className="landing-highlights">
                 {highlights.map(({ icon, title, description }) => (
                   <li key={title}><FeatureIcon name={icon} /><div><strong>{title}</strong><p>{description}</p></div></li>
@@ -194,6 +211,7 @@ export default function LandingPage() {
             ))}
             <li><span className="landing-ai-icon" aria-hidden="true">✦</span><h3>AI-Powered Insights</h3><p>Help categorize reports and route them to the right team.</p></li>
           </ul>
+          <p>Complaint categories · {Object.values(categories).join(' · ')}</p>
         </section>
         <section id="how-it-works" className="landing-process" data-reveal>
           <div className="civic-container landing-process-inner">
@@ -226,7 +244,7 @@ export default function LandingPage() {
         </section>
         <section className="civic-container landing-banner" data-reveal>
           <div className="landing-phone" aria-hidden="true"><span>CivicLens</span><b>✓</b></div>
-          <div><h2>Be a Responsible Citizen</h2><p>Help build a cleaner, safer and more livable city.</p><ActionLinks banner /></div>
+          <div><h2>Be a Responsible Citizen</h2><p>Help build a cleaner, safer and more livable city.</p><ActionLinks banner onReport={onReport} /></div>
         </section>
       </main>
       <footer className="landing-footer">

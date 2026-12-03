@@ -3,10 +3,35 @@
 :root {
   --civic-content-width: min(94%, 1700px);
   --civic-header-height: 60px;
-  font-family: system-ui, sans-serif;
+  --civic-font: system-ui, sans-serif;
+  --civic-text-size: 1rem;
+  --civic-small-text-size: 0.85rem;
+  --civic-page-title-size: clamp(1.85rem, 3vw, 2.5rem);
+  --civic-section-title-size: 1.3rem;
+  font-family: var(--civic-font);
   line-height: 1.45;
   color: #142c23;
-  background: #edf4ef;
+  background: var(--civic-page-background);
+}
+
+:is(.citizen-dashboard, .citizen-profile, .complaint-scene) {
+  font: var(--civic-text-size)/1.45 var(--civic-font);
+}
+
+:is(.citizen-dashboard, .citizen-profile, .complaint-scene) h1 {
+  font-size: var(--civic-page-title-size);
+  font-weight: 750;
+  line-height: 1.15;
+}
+
+:is(.citizen-dashboard, .citizen-profile, .complaint-scene) h2 {
+  font-size: var(--civic-section-title-size);
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+@media (min-width: 801px) and (max-height: 740px) {
+  :root { --civic-page-title-size: 1.95rem; }
 }
 .civic-container {
   width: var(--civic-content-width);

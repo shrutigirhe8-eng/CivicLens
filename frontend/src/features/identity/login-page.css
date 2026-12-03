@@ -4,9 +4,4 @@
 .citizen-login .field { margin-bottom: .9rem; }
 .login-visibility { background: transparent; border: 0; color: var(--civic-brand); padding: .3rem; }
 .auth-route-status .primary { width: auto; margin-top: .6rem; padding-inline: 1rem; }
-.citizen-dashboard { padding-block: clamp(1.6rem, 5vw, 4rem); }
 .citizen-dashboard p { color: var(--civic-muted); }
-.citizen-dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem; list-style: none; padding: 0; }
-.citizen-dashboard-grid li { background: var(--civic-surface); border-radius: 1rem; padding: 1.25rem; border: 1px solid var(--civic-mint); }
-.citizen-dashboard-grid h2 { font-size: 1.1rem; margin: 0 0 .4rem; }
-.citizen-dashboard-grid p { margin: 0; }

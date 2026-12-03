@@ -1,5 +1,6 @@
 import { postJson } from '../../services/api'
-import { emailError, trimOutside } from './identity-email'
+import { emailError } from './identity-email'
+import { validateProfileFields } from './identity-profile-fields'
 
 export const initialFields = { fullName: '', email: '', phoneNumber: '', password: '', confirmPassword: '' }
 export type Fields = typeof initialFields
@@ -9,17 +10,9 @@ export type Errors = Partial<Record<Field, string>>
 const length = (value: string) => [...value].length
 
 export function validate(fields: Fields): Errors {
-  const errors: Errors = {}
-  const name = trimOutside(fields.fullName)
-  const phone = trimOutside(fields.phoneNumber)
-  if (!name) errors.fullName = 'Full name is required'
-  else if (length(name) < 2 || length(name) > 100 || /\p{Cc}/u.test(name)) {
-    errors.fullName = 'Full name must contain 2 to 100 characters and no control characters'
-  }
+  const errors: Errors = validateProfileFields(fields)
   const invalidEmail = emailError(fields.email)
   if (invalidEmail) errors.email = invalidEmail
-  if (!phone) errors.phoneNumber = 'Mobile number is required'
-  else if (!/^[6-9][0-9]{9}$/.test(phone)) errors.phoneNumber = 'Invalid mobile number'
   if (!fields.password) errors.password = 'Password is required'
   else if (length(fields.password) < 8) errors.password = 'Password must contain at least 8 characters'
   else if (length(fields.password) > 128) errors.password = 'Password must contain at most 128 characters'

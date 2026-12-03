@@ -24,6 +24,8 @@ final class IdentityInput {
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
 
+    private static final Pattern PHONE = Pattern.compile("[6-9][0-9]{9}");
+
     private IdentityInput() {}
 
     static JsonNode read(InputStream body, Set<String> fields, Supplier<? extends RuntimeException> invalid) {
@@ -69,6 +71,23 @@ final class IdentityInput {
             errors.put("email", "Invalid email address");
         }
         return email.toLowerCase(Locale.ROOT);
+    }
+
+    static String fullName(JsonNode input, Map<String, String> errors) {
+        String name = text(input, errors, "fullName", "Full name", true);
+        if (name != null && (length(name) < 2 || length(name) > 100
+                || name.codePoints().anyMatch(Character::isISOControl))) {
+            errors.put("fullName", "Full name must contain 2 to 100 characters and no control characters");
+        }
+        return name;
+    }
+
+    static String phoneNumber(JsonNode input, Map<String, String> errors) {
+        String phone = text(input, errors, "phoneNumber", "Mobile number", true);
+        if (phone != null && !PHONE.matcher(phone).matches()) {
+            errors.put("phoneNumber", "Invalid mobile number");
+        }
+        return phone;
     }
 
     static int length(String value) {

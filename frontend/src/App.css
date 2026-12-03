@@ -78,3 +78,6 @@ button {
   margin: .9rem 0 0;
   text-align: center;
 }
+html[data-protected-snapshot] #root {
+  visibility: hidden;
+}

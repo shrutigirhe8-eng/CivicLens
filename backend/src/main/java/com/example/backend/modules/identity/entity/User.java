@@ -49,4 +49,10 @@ public class User {
     public String getPhoneNumber() { return phoneNumber; }
     public String getPasswordHash() { return passwordHash; }
     public Role getRole() { return role; }
+    public Instant getCreatedAt() { return createdAt; }
+
+    public void updateProfile(String fullName, String phoneNumber) {
+        this.fullName = fullName;
+        this.phoneNumber = phoneNumber;
+    }
 }

@@ -1,6 +1,8 @@
 package com.example.backend.security;
 
+import com.example.backend.modules.complaints.controller.ComplaintController;
 import com.example.backend.modules.identity.controller.CitizenAuthenticationController;
+import com.example.backend.modules.identity.controller.CitizenProfileController;
 import com.example.backend.modules.identity.mapper.CitizenAuthenticationMapper;
 import com.example.backend.modules.identity.repository.UserRepository;
 import com.example.backend.modules.identity.service.CitizenTokens;
@@ -45,10 +47,13 @@ public class CitizenAuthenticationSecurity {
         var login = patterns.matcher(HttpMethod.POST, CitizenAuthenticationController.LOGIN);
         // Match the current-user path including HEAD, which inherits the MVC GET handler.
         var current = patterns.matcher(CitizenAuthenticationController.CURRENT);
-        return http.securityMatcher(new OrRequestMatcher(login, current))
+        var profile = patterns.matcher(CitizenProfileController.PATH);
+        var complaint = patterns.matcher(HttpMethod.POST, ComplaintController.PATH);
+        var address = patterns.matcher(HttpMethod.POST, ComplaintController.ADDRESS_LOOKUP);
+        return http.securityMatcher(new OrRequestMatcher(login, current, profile, complaint, address))
                 .authorizeHttpRequests(requests -> requests.requestMatchers(login).permitAll()
                         .anyRequest().hasRole("CITIZEN"))
-                .csrf(csrf -> csrf.ignoringRequestMatchers(login, current))
+                .csrf(csrf -> csrf.ignoringRequestMatchers(login, current, profile, complaint, address))
                 .requestCache(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(errors -> errors

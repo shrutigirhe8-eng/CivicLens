@@ -1,0 +1,193 @@
+.complaint-scene {
+  min-height: calc(100svh - var(--civic-header-height));
+  display: grid;
+  place-items: start center;
+  padding-block: clamp(1.15rem, 3vh, 2rem) clamp(0.7rem, 2vh, 1.5rem);
+  background: var(--civic-page-background);
+}
+
+.complaint-intro {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: clamp(8rem, 22vh, 13rem);
+  margin-bottom: clamp(0.7rem, 2vh, 1.5rem);
+}
+
+.complaint-intro-art {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: 46%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 74%;
+  mask-image: linear-gradient(90deg, transparent, #000 35%);
+  border-radius: 0.75rem;
+}
+
+.complaint-intro-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 3rem;
+  aspect-ratio: 1;
+  border-radius: 0.85rem;
+  background: #d2efe1;
+  color: var(--civic-brand);
+  font-size: 1.8rem;
+  font-weight: 850;
+}
+
+.complaint-intro h1 { margin: 0; }
+.complaint-intro p { margin: 0.35rem 0 0; color: var(--civic-muted); }
+
+.complaint-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.complaint-layout .card, .complaint-receipt {
+  padding: clamp(0.8rem, 2vh, 1.35rem);
+  border: 1px solid var(--civic-border);
+  border-radius: 1rem;
+  background: var(--civic-surface);
+  box-shadow: 0 8px 22px #193c3017;
+}
+
+.complaint-layout .card { width: 100%; }
+.complaint-layout h2 { margin: 0 0 0.6rem; }
+.complaint-receipt { width: min(var(--civic-content-width), 42rem); }
+
+.complaint-help { display: grid; gap: 0.75rem; min-width: 0; }
+.complaint-steps { padding: 0.8rem; border-radius: 0.75rem; background: var(--civic-mint); }
+.complaint-help :is(ol, ul) { margin: 0; padding-inline-start: 1.35rem; }
+.complaint-help li { padding-inline-start: 0.15rem; }
+.complaint-help li + li { margin-top: 0.4rem; }
+.complaint-help li::marker { color: var(--civic-brand); font-weight: 800; }
+
+.complaint-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.complaint-form fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.85rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.complaint-field {
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.complaint-field-title { grid-area: 1 / 1; }
+.complaint-field-category { grid-area: 1 / 2; }
+.complaint-field-description { grid-area: 2 / 1 / 3 / -1; }
+.complaint-field-address { grid-column: 1 / -1; }
+.complaint-field label { margin: 0; font-weight: 700; }
+.complaint-field > span { font-size: var(--civic-small-text-size); line-height: 1.25; color: var(--civic-muted); }
+.complaint-field span.error { display: block; color: #a52525; }
+
+.complaint-field :is(input, select, textarea) {
+  width: 100%;
+  padding: 0.4rem 0.65rem;
+  color: var(--civic-ink);
+  background: var(--civic-surface);
+  border: 1px solid var(--civic-border);
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+.complaint-field textarea {
+  height: 4rem;
+  min-height: 2.5rem;
+  resize: vertical;
+}
+
+.complaint-field-address textarea { height: 3.15rem; }
+
+.complaint-actions {
+  display: flex;
+  justify-content: end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.complaint-form .complaint-actions { padding-top: 0.65rem; border-top: 1px solid var(--civic-border); }
+.complaint-form button, .complaint-receipt button {
+  width: auto;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--civic-action);
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+.complaint-form button:not(.primary), .complaint-receipt button:not(.primary) {
+  color: var(--civic-brand);
+  background: var(--civic-surface);
+}
+.complaint-form button:disabled { cursor: default; opacity: 0.65; }
+.complaint-form > p { margin: 0.4rem 0; }
+
+.complaint-confirmation {
+  width: min(26rem, calc(100% - 2rem));
+}
+
+.complaint-confirmation::backdrop {
+  background: #102e2073;
+}
+
+@media (min-width: 801px) and (max-height: 740px) {
+  .complaint-scene { padding-block: 1rem 0.45rem; }
+  .complaint-intro { min-height: 6rem; margin-bottom: 0.45rem; }
+  .complaint-intro p { margin-top: 0.15rem; }
+  .complaint-layout .card { padding-block: 0.65rem; }
+  .complaint-layout h2 { margin-bottom: 0.4rem; }
+  .complaint-form fieldset { row-gap: 0.3rem; }
+  .complaint-field :is(input, select, textarea) { padding-block: 0.3rem; }
+  .complaint-field textarea { height: 3.25rem; }
+  .complaint-field-address textarea { height: 2.5rem; }
+  .complaint-form .complaint-actions { margin-top: 0.35rem; padding-top: 0.3rem; }
+}
+
+@media (max-width: 800px) {
+  .complaint-intro-art { display: none; }
+  .complaint-layout { grid-template-columns: minmax(0, 1fr); }
+  .complaint-help { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 480px) {
+  .complaint-help { grid-template-columns: minmax(0, 1fr); }
+}
+.complaint-form .complaint-enrichment,
+.complaint-form .complaint-lookup { grid-column: 1 / -1; }
+.complaint-upload { position: relative; display: inline-flex; align-items: center; border: 1px solid currentColor; border-radius: .5rem; padding: .5rem .85rem; cursor: pointer; }
+.complaint-upload:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
+.complaint-upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.complaint-upload:has(input:disabled) { opacity: .55; }
+.complaint-enrichment { margin-top: 0.75rem; overflow-wrap: anywhere; }
+.complaint-enrichment h3 { margin-bottom: 0.35rem; }
+.complaint-enrichment h3 small { font-weight: 500; }
+.complaint-extra-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.complaint-extra-actions input { max-width: 100%; }
+.complaint-previews { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 0.5rem; padding: 0; list-style: none; }
+.complaint-previews li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.complaint-previews img { width: 4.5rem; height: 4.5rem; object-fit: cover; border-radius: 0.45rem; }
+.complaint-camera video { width: 100%; display: block; }
+.complaint-map { width: 100%; height: 17rem; margin-block: 0.5rem; z-index: 0; }
+.complaint-issue-pin { border: 3px solid white; border-radius: 50%; background: #087047; box-shadow: 0 1px 6px #0007; }

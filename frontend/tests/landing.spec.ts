@@ -33,7 +33,7 @@ test('landing links open the existing account pages', async ({ page }) => {
   await header.getByRole('link', { name: 'FAQs', exact: true }).click()
   await expect(page).toHaveURL(/#faqs$/)
   await page.getByText('What can I use today?', { exact: true }).click()
-  await expect(page.getByText(/Complaint reporting and tracking are planned/)).toBeVisible()
+  await expect(page.getByText(/submit a civic complaint. Tracking is planned/)).toBeVisible()
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
   await page.getByRole('button', { name: 'Show Street lighting' }).click()
   await page.getByRole('button', { name: 'Next example', exact: true }).click()

@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { MouseEvent } from 'react'
 import RegisterPage from './features/identity/RegisterPage'
 import LoginPage from './features/identity/LoginPage'
-import CitizenDashboard from './features/identity/CitizenDashboard'
+import CitizenDashboard, { DashboardNavigation } from './features/identity/CitizenDashboard'
+import CitizenAccountActions from './features/identity/CitizenAccountActions'
+import ComplaintPage from './features/complaints/ComplaintPage'
+import ProfilePage from './features/identity/ProfilePage'
+import { profileInitials } from './features/identity/identity-profile-fields'
 import { useCitizenAuth } from './features/identity/useCitizenAuth'
 import LandingPage, { LandingNavigation } from './features/landing/LandingPage'
 import AccountFrame from './components/AccountFrame'
@@ -26,38 +31,115 @@ function navigate(path: string, replace = false) {
   window.dispatchEvent(new Event(navigationEvent))
 }
 
+function followAccountLink(event: MouseEvent<HTMLAnchorElement>) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  navigate(event.currentTarget.pathname)
+}
+
 function App() {
   const path = useSyncExternalStore(subscribe, () => window.location.pathname)
   const [message, setMessage] = useState('')
+  const [logoutStatus, setLogoutStatus] = useState<'success' | 'failed' | null>(null)
+  const [complaintRestore, setComplaintRestore] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
+  const landingHeading = useRef<HTMLHeadingElement>(null)
+  const returnToComplaint = useRef(false)
 
   const isLanding = path === '/'
   const isLogin = path === '/login'
   const isDashboard = path === '/dashboard'
-  const isRegistration = !isLanding && !isLogin && !isDashboard
-  const auth = useCitizenAuth(isLogin || isDashboard)
+  const isProfile = path === '/profile'
+  const isComplaint = path === '/complaints/new'
+  const protectedRoute = isDashboard || isProfile || isComplaint
+  const isRegistration = !isLanding && !isLogin && !protectedRoute
+  const auth = useCitizenAuth(isLanding || isLogin || protectedRoute, isProfile || isComplaint || isLanding)
+  const { checkRestoredSession } = auth
+  const citizen = auth.state.status === 'authenticated' ? auth.state.citizen : null
+  const profileAccountId = auth.state.status === 'authenticated' ? auth.state.citizen.id : auth.state.profileAccountId
 
   useEffect(() => {
-    const onPopState = () => setMessage('')
+    if (isDashboard && citizen && window.location.hash === '#recent-complaints') {
+      document.getElementById('recent-complaints')?.scrollIntoView()
+    }
+  }, [isDashboard, citizen])
+
+  useEffect(() => {
+    const onPopState = () => {
+      setMessage('')
+      setLogoutStatus(null)
+    }
     window.addEventListener('popstate', onPopState)
-    return () => window.removeEventListener('popstate', onPopState)
+    window.addEventListener(navigationEvent, onPopState)
+    return () => {
+      window.removeEventListener('popstate', onPopState)
+      window.removeEventListener(navigationEvent, onPopState)
+    }
   }, [])
 
   useEffect(() => {
-    if (isDashboard && auth.state.status === 'anonymous') navigate('/login', true)
-    if (isLogin && auth.state.status === 'authenticated') navigate('/dashboard', true)
-    if (isLogin && auth.state.status === 'anonymous') heading.current?.focus()
-  }, [auth.state.status, isDashboard, isLogin])
+    const root = document.documentElement
+    const onHide = () => {
+      // A cached document can paint before React handles the restore event.
+      if (protectedRoute) root.dataset.protectedSnapshot = ''
+    }
+    const onShow = (event: PageTransitionEvent) => {
+      if (!checkRestoredSession()) return
+      if (isComplaint && event.persisted) setComplaintRestore(previous => previous + 1)
+      else delete root.dataset.protectedSnapshot
+    }
+    window.addEventListener('pagehide', onHide)
+    window.addEventListener('pageshow', onShow)
+    return () => {
+      window.removeEventListener('pagehide', onHide)
+      window.removeEventListener('pageshow', onShow)
+    }
+  }, [checkRestoredSession, protectedRoute, isComplaint])
 
-  function goToLogin(success = '') {
-    setMessage(success)
-    navigate('/login')
+  useLayoutEffect(() => {
+    if (complaintRestore) delete document.documentElement.dataset.protectedSnapshot
+  }, [complaintRestore])
+
+  useLayoutEffect(() => {
+    if (!protectedRoute || !citizen) delete document.documentElement.dataset.protectedSnapshot
+  }, [protectedRoute, citizen])
+
+  useEffect(() => {
+    if (isLanding && logoutStatus) landingHeading.current?.focus()
+  }, [isLanding, logoutStatus])
+
+  useEffect(() => {
+    if (protectedRoute && auth.state.status === 'anonymous' && window.location.pathname === path) {
+      returnToComplaint.current = path === '/complaints/new'
+      navigate('/login', true)
+    }
+    if (isLogin && auth.state.status === 'authenticated') {
+      const destination = returnToComplaint.current ? '/complaints/new' : '/dashboard'
+      returnToComplaint.current = false
+      navigate(destination, true)
+    }
+    if (!isLogin && !protectedRoute) returnToComplaint.current = false
+    if (isLogin && auth.state.status === 'anonymous') heading.current?.focus()
+  }, [auth.state.status, protectedRoute, isLogin, path])
+
+  function logout() {
+    const removed = auth.logout()
+    navigate('/', true)
+    setLogoutStatus(removed ? 'success' : 'failed')
   }
 
-  const headerActions = isLanding ? (
+  function goToLogin(success = '') {
+    navigate('/login')
+    setMessage(success)
+  }
+
+  const headerActions = citizen ? (
+    <CitizenAccountActions key={path} initials={profileInitials(citizen.fullName)} displayName={citizen.fullName}
+      onProfile={followAccountLink} onLogout={logout} />
+  ) : isLanding ? (
     <nav aria-label="Account">
-      <a className="site-header-link" href="/login">Login</a>
-      <a className="site-header-link primary-link" href="/register">Sign Up</a>
+      <a className="site-header-link" href="/login" onClick={followAccountLink}>Login</a>
+      <a className="site-header-link primary-link" href="/register" onClick={followAccountLink}>Sign Up</a>
     </nav>
   ) : isRegistration ? (
     <details className="account-help">
@@ -67,18 +149,23 @@ function App() {
   ) : undefined
 
   const checkingLogin = isLogin && (auth.state.status === 'checking' || auth.state.status === 'authenticated')
-  const dashboardPending = isDashboard && auth.state.status !== 'authenticated'
+  const protectedPending = protectedRoute && !citizen
   const retry = auth.state.status === 'retry'
   const denied = auth.state.status === 'denied'
 
   return (
     <>
       <SiteHeader
-        tagline={isLanding ? undefined : 'Your voice for better communities'}
-        navigation={isLanding ? <LandingNavigation /> : undefined}
+        brandHref={protectedRoute || citizen ? '/dashboard' : '/'}
+        onBrandClick={protectedRoute || citizen ? followAccountLink : undefined}
+        tagline={isLanding || protectedRoute || citizen ? undefined : 'Your voice for better communities'}
+        navigation={citizen ? <DashboardNavigation onNavigate={followAccountLink} path={path} />
+          : isLanding ? <LandingNavigation /> : undefined}
         actions={headerActions}
       />
-      {isLanding && <LandingPage />}
+      {isLanding && <LandingPage heading={landingHeading} logoutStatus={logoutStatus}
+        onReport={citizen ? followAccountLink : undefined}
+        onRetryLogout={() => { if (auth.retryLogout()) setLogoutStatus('success') }} />}
       {isRegistration && <AccountFrame><RegisterPage onLogin={goToLogin} /></AccountFrame>}
       {isLogin && !checkingLogin && (
         <AccountFrame>
@@ -90,7 +177,7 @@ function App() {
           }} />
         </AccountFrame>
       )}
-      {(checkingLogin || dashboardPending) && (
+      {(checkingLogin || protectedPending) && (
         <main className="page civic-container">
           <section className="card auth-route-status" aria-label="Authentication status">
             {denied ? <p role="alert">Access denied</p> : retry ? (
@@ -102,7 +189,16 @@ function App() {
           </section>
         </main>
       )}
-      {isDashboard && auth.state.status === 'authenticated' && <CitizenDashboard citizen={auth.state.citizen} />}
+      {isDashboard && citizen && <CitizenDashboard citizen={citizen} onNavigate={followAccountLink} />}
+      {isComplaint && citizen && <ComplaintPage key={citizen.id + ':' + complaintRestore} onDashboard={() => navigate('/dashboard')}
+        submit={(payload, key, isCurrent) => auth.submitComplaint(payload, key,
+          () => window.location.pathname === '/complaints/new' && isCurrent())} />}
+      {isProfile && profileAccountId !== undefined && (
+        <div hidden={!citizen}>
+          <ProfilePage key={profileAccountId} accountId={profileAccountId} active={Boolean(citizen)}
+            request={auth.profile} onDashboard={followAccountLink} />
+        </div>
+      )}
     </>
   )
 }

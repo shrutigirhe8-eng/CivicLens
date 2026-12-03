@@ -279,3 +279,15 @@
 @media (prefers-reduced-motion: reduce) {
   .landing *, .landing *::after, .landing-navigation a::after { animation: none; transition: none; }
 }
+.landing-logout-feedback {
+  padding-block: 0.75rem;
+  color: var(--civic-ink);
+}
+
+.landing-logout-feedback p {
+  margin: 0;
+}
+
+.landing-logout-feedback button {
+  margin-top: 0.5rem;
+}
