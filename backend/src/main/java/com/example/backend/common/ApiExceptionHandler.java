@@ -20,9 +20,12 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.Map;
 import java.io.IOException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
     private static final PathPatternRequestMatcher COMPLAINT = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, ComplaintController.PATH);
     private static final PathPatternRequestMatcher ADDRESS_LOOKUP = PathPatternRequestMatcher.withDefaults()
@@ -41,6 +44,9 @@ public class ApiExceptionHandler {
         return switch (failure.kind()) {
             case VALIDATION -> validation(failure.errors());
             case CONFLICT -> error(HttpStatus.CONFLICT, "Submission key already used for a different complaint");
+            case GEOGRAPHICAL_DUPLICATE -> ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("success", false, "code", "GEOGRAPHICAL_DUPLICATE",
+                            "message", "A similar issue has already been reported near this location."));
             case TOO_LARGE -> error(HttpStatus.PAYLOAD_TOO_LARGE, "Request body too large");
             case UNSUPPORTED_MEDIA -> error(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported media type");
         };
@@ -93,6 +99,7 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler({RuntimeException.class, IOException.class})
     public ResponseEntity<?> unexpected(Exception failure, HttpServletRequest request) throws Exception {
+        log.error("Unhandled API failure for {} {}", request.getMethod(), request.getRequestURI(), failure);
         boolean registrationRuntimeError = failure instanceof RuntimeException && isRegistration(request);
         if (!registrationRuntimeError && !LOGIN.matches(request) && !CURRENT.matches(request)
                 && !PROFILE.matches(request) && !COMPLAINT.matches(request) && !ADDRESS_LOOKUP.matches(request)) {

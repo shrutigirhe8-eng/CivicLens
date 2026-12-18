@@ -2,7 +2,7 @@
 
 | Attribute | Value |
 | --- | --- |
-| Stage | Clarify complete. All nine [owner decisions](gap-registry.md) are resolved. |
+| Stage | Clarify complete. Original nine decisions and GAP-010–GAP-028 are resolved. |
 | Module | Complaints |
 | Actor | Authenticated citizen |
 | Scope | Protected frontend form, submission API and PostgreSQL persistence |
@@ -79,6 +79,26 @@ HTTP **201** uses the existing success envelope with `success: true`, message `C
 
 Generate one UUID per logical submission. Atomically persist the complaint and replay metadata, binding the key to the citizen, normalized payload and committed response for the complaint's lifetime. Concurrent matching requests return the original 201 data after commit and create one row. Different normalized data with the same citizen and key returns 409. Failed validation and rolled-back attempts do not consume a key. Keys belonging to different citizens are independent.
 
+## Duplicate-detection amendment (owner decisions recorded)
+
+For a new multipart submission, the backend must preserve exact idempotent replay before duplicate evaluation. It then evaluates only current `SUBMITTED` complaints with complete coordinates, exact matching category codes and Haversine distance within a configurable inclusive radius (default 25 metres). A potential duplicate returns HTTP 409 with the generic message `A similar issue has already been reported near this location.` and a machine-readable discriminator. No complaint, image metadata or committed file is created, and the idempotency key is not consumed by the rejection.
+
+The citizen may continue only after an accessible acknowledgement and a trimmed distinct-issue reason of 20–500 characters. The acknowledgement and reason are validated server-side, bound to the relevant submission attempt, persisted for later administrator review and never expose the matching complaint or reporting citizen.
+
+The multipart `complaint` JSON part accepts `duplicateOverrideAcknowledged` and `distinctIssueReason`. Normal submissions use `false` and an absent or null reason. An acknowledged retry must use `true` and a trimmed 20–500 code-point reason, and must match a previously issued warning for the same citizen, idempotency key, normalized complaint payload, coordinates and ordered image digests. Inconsistent combinations and an unsolicited initial override are rejected. The warning does not consume the key; an acknowledged retry may reuse it, and the final canonical payload includes the normalized acknowledgement and reason. Exact successful retries replay the original receipt; later canonical changes return the existing idempotency conflict.
+
+Geographical duplicate responses are HTTP 409 with:
+
+```json
+{
+  "success": false,
+  "code": "GEOGRAPHICAL_DUPLICATE",
+  "message": "A similar issue has already been reported near this location."
+}
+```
+
+The response exposes no matching complaint, citizen, address, image or coordinate details. Warnings persist durably for a configurable default 15-minute lifetime and authorize at most one successful acknowledged submission. Failed or rolled-back submissions do not consume them; exact successful receipt replay remains independent of warning expiry. Warning identity uses ordered SHA-256 digests of validated original image bytes. Duplicate evaluation uses PostgreSQL `READ COMMITTED`, deterministic category-level advisory locking and a new post-lock Haversine statement with bounded retry. The category lock is held through transaction completion, while external calls and expensive image processing occur before lock acquisition. Reduced same-category write concurrency is an accepted MVP limitation. GAP-022's spatial-cell strategy is superseded by this category-level strategy.
+
 ## Persistence and repository baseline
 
 - Use a canonical complaint entity and PostgreSQL table linked to `users` by foreign key. Persist the submission fields, server-assigned reference and status, and timezone-aware creation and modification timestamps. Enforce reference uniqueness in the database. Store stable enum values. Use the next available Flyway migration and preserve applied migrations.
@@ -124,3 +144,22 @@ All nine decisions are resolved in the [gap registry](gap-registry.md).
 ## Out of scope
 
 Image and video uploads, GPS coordinates, maps, geocoding, AI classification, priority prediction, complaint history, tracking, editing, deletion, department assignment, admin functionality, notifications and duplicate complaint detection.
+# Incremental amendment — multiple complaints and geographical duplicate detection
+
+The existing submission behavior must continue to allow one citizen to create any number of complaints. The current canonical schema uses a foreign key plus `(citizen_id, submission_key)` idempotency uniqueness; it does not impose one complaint per citizen. Report Another Issue must clear all form, evidence, location, error, pending and uncertain-outcome state and begin a fresh logical submission. Exact retries retain their original key; a new complaint receives a new key.
+
+The approved duplicate-detection behavior compares unresolved complaints across citizens by category and selected coordinates using Haversine distance. It remains separate from idempotency, preserves privacy, avoids orphaned evidence and handles concurrent submissions. A potential duplicate returns a generic 409 warning; a citizen may proceed only through the approved acknowledgement and distinct-issue reason flow. No duplicate-detection implementation is authorized until the amended Plan, Tasks and Implement stages are explicitly requested.
+
+### Approved duplicate-detection acceptance criteria
+
+- **AC-DUP-001:** Compare only complaints with complete selected coordinates, matching category semantics and the approved radius.
+- **AC-DUP-002:** Use Haversine distance and do not match different categories unless explicitly approved.
+- **AC-DUP-003:** Exclude resolved/closed complaints according to the approved status rule.
+- **AC-DUP-004:** Apply the approved false-positive/“genuinely different issue” handling without exposing another citizen’s data.
+- **AC-DUP-005:** Prevent concurrent duplicate bypasses using the approved transaction/database strategy.
+- **AC-DUP-006:** Return the approved generic HTTP 409 envelope without creating a complaint or evidence.
+- **AC-DUP-007:** Preserve the form and evidence on duplicate response and keep exact idempotent retries replayable.
+- **AC-DUP-008:** Preserve historical complaints with missing coordinates and allow ordinary multi-complaint submissions outside the approved duplicate rule.
+- **AC-DUP-009:** Reject unsolicited or inconsistent override fields and accept an override only when it matches the bound warning, citizen, key, normalized payload, coordinates and ordered image digests.
+- **AC-DUP-010:** Persist one override audit record atomically with the accepted complaint and never create one for an ordinary complaint or rejected duplicate.
+- **AC-DUP-011:** Ensure warning state and advisory locks remain safe across concurrent PostgreSQL transactions and the approved warning lifetime.

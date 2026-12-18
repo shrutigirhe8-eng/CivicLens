@@ -1,53 +1,123 @@
-# US-005 — Civic Complaint Submission implementation plan
+# US-005 — Amended Plan: Multiple Complaints and Geographical Duplicate Detection
 
-## Baseline and scope
+## Scope and prerequisites
 
-The [clarified specification](spec.md) and [nine resolved decisions](gap-registry.md) govern the plan. US-001 identity, US-002 authentication and US-004 logout are complete and their required integration points are present. Preserve the existing US-003 profile flow and pre-existing worktree changes. The planned additions are the complaint submission API, persistence and protected frontend form. Existing routes and API contracts remain compatible. No new dependencies are planned.
+Clarify is complete: the original nine decisions and GAP-010–GAP-028 are resolved. This plan covers the existing multiple-complaint bug fix/regression protection and the approved duplicate-detection amendment. It does not authorize Tasks or Implement.
+
+US-001 identity, US-002 Bearer authentication and US-004 logout are complete prerequisites. Preserve US-005 image upload, confirmed coordinates, reverse geocoding, private storage, idempotency and stale-session behavior.
+
+### Mandatory verification prerequisite
+
+Before implementation verification, provision an isolated PostgreSQL database and set test-only environment values:
+
+- `CIVICLENS_TEST_DB_URL=jdbc:postgresql://127.0.0.1:<port>/<database>`
+- `CIVICLENS_TEST_DB_USERNAME=<test-user>`
+- `CIVICLENS_TEST_DB_PASSWORD=<test-password>`
+- `CIVICLENS_COMPLAINTS_STORAGE_ROOT=<isolated-private-test-directory>`
+- duplicate radius property set to its default 25 metres unless a boundary test overrides it.
+
+Run Flyway against the isolated database only. No production reset, destructive migration or real credentials are permitted. Backend integration tests are incomplete until this prerequisite is available.
 
 ## Mandatory reuse assessment
 
-| Capability | Existing file or component | Action | Justification and compatibility impact |
-| --- | --- | --- | --- |
-| Citizen ownership | Backend Identity `User` and existing verified citizen principal | REUSE | Resolve the owner from the verified principal and reference canonical `users.id`. Preserve current role and identity semantics without a duplicate citizen model. |
-| API authorization | `CitizenAuthenticationSecurity.java` and `CitizenAuthenticationFilter.java` | EXTEND | Add the exact complaint POST boundary to existing stateless Bearer protection and reuse current-role checking and 401/403 responses. Preserve registration, login, current-user and profile rules. |
-| HTTP responses and validation | `ApiExceptionHandler.java`, Identity request and response DTO patterns | EXTEND | Preserve shared envelope conventions and add complaint-specific validation, conflict and size error mapping. Keep JSON strictness and the byte limit scoped to complaint POST. |
-| Persistence infrastructure | PostgreSQL, Flyway and `V1__create_users.sql` | REUSE | Follow existing identity, UTC timestamp and integration conventions. Keep applied migrations and the users schema intact. |
-| Complaint ownership and storage | No existing complaint module or table | CREATE | Add the next Flyway migration and complaint entity, repository, category and status definitions in the Complaints module. Keep complaint persistence owned by that module. |
-| Creation, reference and replay | No equivalent complaint use case | CREATE | Add complaint-specific service, DTOs, mapping and HTTP boundary. Keep ownership, reference and replay decisions in the backend and database. |
-| Auth and transport | `frontend/src/features/identity/useCitizenAuth.ts`, `frontend/src/services/api.ts` | EXTEND | Add authenticated complaint submission using existing Fetch and session-generation handling. Preserve verification, 401/403 transitions, expiry, logout and independent profile requests. |
-| Protected navigation | `frontend/src/App.tsx`, `CitizenDashboard.tsx`, `LandingPage.tsx` | EXTEND | Add protected routing, fixed complaint return intent and working entry points. Maintain public fallback and existing ordinary login and logout destinations. |
-| Form and presentation | `AccountFrame`, profile and registration form patterns, shared header and colors | REUSE | Apply compatible layout, labels, validation, focus and feedback patterns. Keep shared UI behavior intact. |
-| Complaint UI and category catalog | No shared eight-category catalog or complaint form found | CREATE | Add a complaint feature page, normalized validation and a shared frontend category catalog consumed by landing and form. Verify parity with the authoritative backend definition. |
-| Verification | Backend HTTP/PostgreSQL tests, frontend Playwright configuration and existing regression suites | REUSE | Add focused complaint coverage using the existing harnesses and disposable PostgreSQL. Preserve prior story coverage. |
+| Capability | Existing component | Action | Plan and compatibility impact |
+|---|---|---|---|
+| Canonical citizen ownership | `User`, `UserRepository`, verified `Citizen` principal | REUSE | Keep `users.id` as owner; do not duplicate citizen data in warnings or audits. |
+| Bearer authorization | `CitizenAuthenticationSecurity`, `CitizenAuthenticationFilter` | EXTEND | Keep citizen authorization before body parsing and apply the same protocol to every creation path. |
+| Complaint module boundary | `ComplaintController`, `ComplaintService`, `ComplaintRepository`, DTOs | EXTEND | Keep duplicate policy in complaint service/repository boundaries, not identity or controllers. |
+| Existing idempotency | `submission_key`, `ComplaintService.replay`, normalized payload and image digests | EXTEND | Replay exact receipts before duplicate evaluation and bind warning state to the same canonical identity. |
+| Image processing/storage | `ComplaintImageProcessor`, `ComplaintImageStorage`, cleanup/reconciliation | REUSE | Validate/optimize before locking; atomically persist metadata/files and clean failed attempts safely. |
+| Coordinate validation | `ComplaintInput.IssueCoordinates`, six-decimal fields | EXTEND | Validate complete pairs and apply exact Haversine distance to `SUBMITTED` rows. |
+| Error contracts | `ComplaintFailure`, `ApiExceptionHandler` | EXTEND | Add only top-level `GEOGRAPHICAL_DUPLICATE`; preserve unrelated error contracts. |
+| Database/migrations | Existing Flyway V1–V4 and PostgreSQL transactions | EXTEND | Add the next additive migration for warning/audit records and indexes; never modify applied migrations. |
+| Frontend auth/API | `useCitizenAuth`, centralized `services/api.ts` | EXTEND | Route duplicate-code handling centrally and preserve auth-generation/stale-response behavior. |
+| Complaint form | `ComplaintPage`, `EvidencePicker`, `IssueLocation`, shared styles | EXTEND | Preserve form/evidence/location state while showing an accessible duplicate acknowledgement dialog. |
+| Navigation/reset | `App.tsx`, completed Report Another reset | REUSE/VERIFY | Keep fresh-form/fresh-key behavior and add regression coverage. |
+| Test infrastructure | Maven Wrapper, Spring HTTP tests, Playwright, isolated PostgreSQL | REUSE/EXTEND | Add migration, service, concurrency, API and browser coverage; require the isolated DB prerequisite. |
 
-## Backend, database and API integration
+## Technical approach
 
-1. Add the next available versioned Flyway migration, expected V2 from the inspected inventory. Create the canonical complaints table with bigint identity bounded to safe JSON integers, restrictive user FK, unique reference, required fields, enum and PIN constraints, and equal database-generated initial timezone-aware timestamps. Recheck the migration inventory before implementation.
-2. Persist replay metadata atomically with the complaint. Use a database uniqueness constraint scoped to citizen and UUID, with the immutable normalized request and committed response available for replay. Keep replay metadata for the complaint lifetime. On a matching concurrent retry, wait for the committing transaction and return its original 201 data. A mismatch returns 409. Handle the uniqueness outcome at a transaction boundary where rollback cannot poison subsequent lookup or allocation. A failed validation or rolled-back creation leaves the key reusable.
-3. Generate a secure random `CL-` reference with 12 approved-format characters. Use the unique constraint to detect collisions and allow three additional allocations after the initial attempt. Distinguish reference collisions from citizen-key contention. Exhaustion returns generic 500 without persisting partial data.
-4. Route authorized POST through complaint-local request handling. Run the existing Bearer and current-role checks before media type or body validation. Enforce 32,768 bytes both when length is declared and while reading a body without declared length. Bound the read before deserialization and return the exact 413 envelope. Apply local strict object parsing for duplicate, unknown and server-owned fields, wrong types and malformed JSON. Validate the key and normalize the approved fields before calling the complaint creation service.
-5. Return the clarified 201 payload from committed data with `SUBMITTED`, the generated reference and UTC `createdAt`. Use standard 400, 401, 403, 409, 413, 415 and 500 envelopes. Keep complaint content, credentials and replay keys out of diagnostics. The new endpoint uses no complaint-specific rate limiter and preserves existing Bearer, CORS and CSRF boundaries.
+### Existing multiple-complaint bug fix
 
-## Frontend integration
+- Preserve the one-to-many `citizen_id` foreign key and `(citizen_id, submission_key)` uniqueness only.
+- Keep a fresh UUID for each new logical form and the original UUID for retries.
+- Retain the completed Report Another reset for fields, images, coordinates, lookup/error state, pending/uncertain state and receipt state.
+- Add backend and browser regressions for two successful complaints by one citizen with different locations and keys, without logout/login.
 
-1. Extend the route shell to protect `/complaints/new` and route the signed-out deep link through login with a fixed internal return to the form. Preserve the dashboard destination for ordinary login and the public landing destination for logout. Activate dashboard reporting and both primary landing CTAs only for verified citizens. Restore verification on landing through the shared auth hook and show public CTAs while unverified.
-2. Build the responsive, accessible manual form using the shared category catalog and existing layout. Mirror normalization and code-point counts, validate independently, associate field messages and focus the first applicable error. Use existing global feedback patterns for recoverable failures.
-3. Keep the draft, original normalized payload and UUID in form-session memory. Suppress repeated submit while pending. Send the UUID through the centralized Fetch client. For uncertain results, offer a manual replay of the original request. Require explicit acknowledgement before a modified logical submission starts with a new key. Let dispatched writes settle and check both form lifetime and auth generation before applying any response effects, including 401/403, navigation and feedback. Preserve auth on transport failure.
-4. Confirm dirty cancellation, disable Cancel while pending, and allow navigation and logout. Show the committed reference and status in place, focus the success heading and announce the result. Back to Dashboard navigates to the existing dashboard. Report Another Issue resets to a blank form. Neither reload nor re-entry restores the draft or key.
+### Submission and idempotency ordering
 
-## Ordering and verification
+1. Authenticate and authorize before body processing.
+2. Parse and validate the request, including override consistency.
+3. Resolve an existing citizen/key replay first. Exact canonical matches return the stored 201 receipt; canonical changes return the existing idempotency 409.
+4. Validate images and calculate ordered SHA-256 digests before taking the category lock. Do not perform external calls or expensive image processing while locked.
+5. For a normal attempt, issue the duplicate check under the category advisory lock. If a match exists, persist a durable warning and return generic 409 without complaint/evidence rows or key consumption.
+6. For an acknowledged retry, require a live warning matching citizen, key, original normalized payload, coordinates and ordered original-image digests.
+7. Acquire the category advisory lock, execute a new Haversine query under PostgreSQL `READ COMMITTED`, and retry bounded transient failures.
+8. In one transaction, insert complaint, optional override audit and warning consumption. Register rollback file cleanup; committed evidence is never removed by disconnect.
+9. Return the committed receipt. Later exact retries replay it independently of warning expiry.
 
-Establish the migration and persistence contract before wiring the service. Add targeted backend and browser tests before or alongside implementation. Frontend form and catalog work can use approved contract fixtures while backend tests are prepared. Integrate the route shell, authenticated Fetch and committed response after each boundary is ready. Run the application checks and record actual results during Implement.
+### Duplicate matching and locking
+
+- Compare only complete-coordinate complaints with status `SUBMITTED`.
+- Require exact stable category-code equality.
+- Use a finite configurable radius `(0, 1000]`, default 25 metres, inclusive boundary.
+- Calculate Haversine distance in metres; never use decimal equality alone.
+- Use deterministic PostgreSQL transaction advisory locks per stable category code. Every complaint creation path follows the same protocol and holds the lock through transaction completion. Reduced same-category write concurrency is an accepted MVP limitation.
+- Different categories proceed independently. Historical rows without coordinates are excluded and never altered.
+
+### Durable warnings and audit
+
+Add an additive Flyway migration for a durable warning record containing citizen ID, submission key, canonical original payload digest, ordered original image digests, creation/expiry timestamps and consumed state, plus `complaint_duplicate_overrides` containing a primary key, complaint foreign key, explicit acknowledgement, normalized 20–500 character reason and creation timestamp.
+
+Enforce one override audit record per accepted complaint, warning citizen/key ownership, indexes for lookup and expiry cleanup, and atomic warning consumption with complaint/audit persistence. Warnings expire by configurable default 15-minute lifetime and cannot authorize after expiry. Ordinary complaints create no override audit record.
+
+### API and frontend
+
+Extend the multipart `complaint` JSON part with `duplicateOverrideAcknowledged` and nullable/absent `distinctIssueReason`. Normal submissions use false/no reason; acknowledged retries require true plus a trimmed 20–500 code-point reason and a matching warning. Inconsistent or unsolicited fields are validation failures.
+
+Geographic duplicates return HTTP 409 with `{success:false,code:"GEOGRAPHICAL_DUPLICATE",message:"A similar issue has already been reported near this location."}` and no private data. Existing idempotency conflicts remain unchanged.
+
+The frontend branches on the code, never the message. It preserves fields, images and location, shows the acknowledgement dialog only after the warning, validates the reason, supports Cancel, and reuses the original key without automatic retry.
+
+## Security, privacy and evidence integrity
+
+- Keep matching complaint/citizen identifiers, addresses, images and coordinates out of responses and logs.
+- Store only digests and normalized reason; never raw image bytes, tokens or unnecessary personal data in warning records.
+- Enforce principal ownership and warning citizen/key binding.
+- Preserve 401/403 precedence, strict request validation, request limits and Bearer/CORS/CSRF contracts.
+- Rejected duplicates create no complaint, image metadata, committed file or override audit record; rollback cleanup remains safe.
+
+## Acceptance criteria traceability
 
 | Criteria | Planned verification |
-| --- | --- |
-| AC-001, AC-002 | Browser coverage of Dashboard, both landing CTAs, public fallback, fixed post-login destination, ordinary login, keyboard and touch input. Compare backend category codes and frontend catalog against the approved labels. |
-| AC-003, AC-010 | Matching frontend and backend validation vectors for field boundaries, Unicode whitespace, supplementary characters, CRLF, disallowed controls, exact codes and ASCII PIN. Verify accessible feedback, counters, focus and responsive layouts. |
-| AC-004, AC-006 | Real PostgreSQL verifies migration from the prior schema, canonical owner, timestamps, reference and ID constraints, concurrent inserts, controlled collisions and exhaustion with no partial write. Verify the committed HTTP response. |
-| AC-005, AC-011 | Verify authorization precedence, strict JSON and all error envelopes. Exercise exactly 32,768 bytes and oversized requests with and without declared length. Confirm legacy endpoints and authorization behavior remain compatible. |
-| AC-007 | Exercise concurrent same-key submission, normalized equivalents, mismatch, citizen separation and rollback. Browser tests cover single dispatch, retained draft, same-payload retry, acknowledgement before a new key and absence of automatic retry. |
-| AC-008, AC-009 | Verify cancel, reset, success focus and announcement, no browser storage, navigation and logout cleanup, expiry and role denial. Delay success and failure across navigation and re-login and check that old results cannot change the current form or session. |
+|---|---|
+| AC-001–AC-003 | Playwright/API tests for protected navigation, fields, categories and independent validation. |
+| AC-004–AC-006 | Isolated PostgreSQL migration/schema tests, ownership, timestamps, references, two complaints per citizen and concurrent inserts. |
+| AC-007–AC-009 | Idempotency/replay, Report Another reset, stale auth/session, warning expiry and receipt replay tests. |
+| AC-010–AC-011 | Responsive accessibility, standard errors, request limits, builds and regressions. |
+| AC-DUP-001–AC-DUP-003 | Service/API tests for complete coordinates, exact category equality, `SUBMITTED` status and inclusive Haversine radius. |
+| AC-DUP-004 | Browser/API acknowledgement dialog and backend reason validation without private disclosure. |
+| AC-DUP-005 | PostgreSQL concurrency tests with category locks, post-lock query, boundary points and bounded retry. |
+| AC-DUP-006 | Exact generic 409 body/code and no complaint/evidence/audit row on rejection. |
+| AC-DUP-007 | Form preservation, same-key acknowledged retry, changed-payload conflict and exact receipt replay. |
+| AC-DUP-008 | Coordinate-null history remains unchanged/excluded; outside-radius genuine reports succeed. |
+| AC-DUP-009–AC-DUP-011 | Warning binding, digest mismatch rejection, durable expiry/consumption, atomic audit and transaction visibility tests. |
 
-Run the backend Maven Wrapper build and tests using isolated PostgreSQL, plus frontend lint, production build and Playwright regression and submission tests. Exercise real API/browser integration against the existing Vite proxy with isolated data. Document the accepted limits around lost in-memory replay keys and completion of dispatched writes after navigation or logout.
+## Verification sequence and dependencies
 
-No unresolved clarification or prerequisite blockers were found for Plan. Tasks requires explicit authorization.
+1. Provision isolated PostgreSQL/private storage and verify a clean Flyway baseline.
+2. Add migration/schema tests and warning/audit representations.
+3. Add normalization, digest, warning lifecycle and duplicate service tests.
+4. Add category-lock and concurrent PostgreSQL integration tests, including radius boundaries and category independence.
+5. Add HTTP security/contract tests for discriminator, validation, idempotency and privacy.
+6. Extend centralized frontend API/auth handling and duplicate dialog tests.
+7. Run full backend verification, frontend lint/build, Playwright regressions and Vite-proxy API flows against isolated data.
+8. Review migrations, cleanup, logs, acceptance traceability, task status and Git diff.
+
+Frontend fixtures and backend unit tests may proceed in parallel after contract freeze; migration/repository/service/concurrency work remains ordered. No implementation starts until the amended Tasks stage is authorized.
+
+## Accepted limitations
+
+- Category-level locking reduces same-category write concurrency for the MVP.
+- Acknowledgement is not proof that an issue is genuinely different; it is a citizen assertion retained for future review.
+- Warning state is bounded by its configured lifetime; exact successful receipt replay remains available after warning expiry.

@@ -16,8 +16,14 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 public record ComplaintInput(String title, String description, ComplaintCategory category,
-                             String address, String city, String pinCode, BigDecimal latitude, BigDecimal longitude) {
-    private static final Set<String> FIELDS = Set.of("title", "description", "category", "address", "city", "pinCode");
+                             String address, String city, String pinCode, BigDecimal latitude, BigDecimal longitude,
+                             boolean duplicateOverrideAcknowledged, String distinctIssueReason) {
+    public ComplaintInput(String title, String description, ComplaintCategory category,
+                          String address, String city, String pinCode, BigDecimal latitude, BigDecimal longitude) {
+        this(title, description, category, address, city, pinCode, latitude, longitude, false, null);
+    }
+    private static final Set<String> FIELDS = Set.of("title", "description", "category", "address", "city", "pinCode",
+            "duplicateOverrideAcknowledged", "distinctIssueReason");
     private static final Pattern OUTER_WHITESPACE = Pattern.compile("^\\p{IsWhite_Space}+|\\p{IsWhite_Space}+\\z");
     private static final Pattern PIN = Pattern.compile("[1-9][0-9]{5}");
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -58,7 +64,8 @@ public record ComplaintInput(String title, String description, ComplaintCategory
     private static ComplaintInput parse(byte[] body, boolean enriched) {
         JsonNode input = read(body);
         if (input == null || !input.isObject() || input.propertyNames().stream().anyMatch(
-                field -> !FIELDS.contains(field) && !(enriched && ("latitude".equals(field) || "longitude".equals(field))))) {
+                field -> (!enriched && ("duplicateOverrideAcknowledged".equals(field) || "distinctIssueReason".equals(field)))
+                        || !FIELDS.contains(field) && !(enriched && ("latitude".equals(field) || "longitude".equals(field))))) {
             throw invalidRequest();
         }
 
@@ -81,8 +88,21 @@ public record ComplaintInput(String title, String description, ComplaintCategory
             latitude = coordinate(input.get("latitude"), "latitude", 90, errors);
             longitude = coordinate(input.get("longitude"), "longitude", 180, errors);
         }
+        boolean acknowledged = input.has("duplicateOverrideAcknowledged") && input.get("duplicateOverrideAcknowledged").isBoolean()
+                && input.get("duplicateOverrideAcknowledged").asBoolean();
+        if (input.has("duplicateOverrideAcknowledged") && !input.get("duplicateOverrideAcknowledged").isBoolean()) {
+            errors.put("duplicateOverrideAcknowledged", "Acknowledgement must be boolean");
+        }
+        String reason = input.has("distinctIssueReason") && !input.get("distinctIssueReason").isNull()
+                ? text(input, errors, "distinctIssueReason", 20, 500, false) : null;
+        if (!acknowledged && reason != null && !reason.isBlank()) {
+            errors.put("distinctIssueReason", "A distinct-issue reason requires acknowledgement");
+        }
+        if (acknowledged && (reason == null || reason.isBlank())) {
+            errors.put("distinctIssueReason", "Provide a distinct-issue reason");
+        }
         if (!errors.isEmpty()) throw ComplaintFailure.validation(errors);
-        return new ComplaintInput(title, description, category, address, city, pin, latitude, longitude);
+        return new ComplaintInput(title, description, category, address, city, pin, latitude, longitude, acknowledged, reason);
     }
 
     private static BigDecimal coordinate(JsonNode node, String key, int limit, Map<String, String> errors) {

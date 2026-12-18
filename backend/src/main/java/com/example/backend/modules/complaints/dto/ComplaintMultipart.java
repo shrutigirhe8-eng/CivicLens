@@ -17,7 +17,7 @@ public record ComplaintMultipart(ComplaintInput complaint, List<byte[]> images) 
     private static final int MIB = 1024 * 1024;
 
     public static ComplaintMultipart read(HttpServletRequest request) throws IOException {
-        if (request.getContentLengthLong() > 26L * MIB) throw limit();
+        if (request.getContentLengthLong() > 16L * MIB) throw limit();
         byte[] complaint = null;
         var images = new ArrayList<byte[]>();
         int total = 0;
@@ -50,7 +50,7 @@ public record ComplaintMultipart(ComplaintInput complaint, List<byte[]> images) 
                         if (part.isFormField()) throw invalid("request");
                         byte[] image = part.openStream().readNBytes(5 * MIB + 1);
                         total += image.length;
-                        if (image.length > 5 * MIB || total > 25 * MIB) throw limit();
+                        if (image.length > 5 * MIB || total > 15 * MIB) throw limit();
                         images.add(image);
                     }
                     default -> throw invalid("request");
@@ -71,7 +71,7 @@ public record ComplaintMultipart(ComplaintInput complaint, List<byte[]> images) 
     }
 
     private static final class LimitedBody extends FilterInputStream {
-        private int remaining = 26 * MIB;
+        private int remaining = 16 * MIB;
 
         LimitedBody(InputStream in) { super(in); }
 

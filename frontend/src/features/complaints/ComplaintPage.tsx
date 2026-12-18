@@ -10,11 +10,15 @@ import './complaint-page.css'
 
 const fieldOrder = ['title', 'category', 'description', 'address', 'city'] as const
 
-type Submission = { key: string; payload: ComplaintFields & Partial<Coordinates>; images: File[] }
+type ComplaintSubmissionPayload = ComplaintFields & Partial<Coordinates> & {
+  duplicateOverrideAcknowledged?: boolean
+  distinctIssueReason?: string | null
+}
+type Submission = { key: string; payload: ComplaintSubmissionPayload; images: File[] }
 type Receipt = { referenceNumber: string; status: 'SUBMITTED' }
 type SubmissionResult = {
   status: number
-  body: { success?: boolean; data?: Partial<Receipt & Pick<ComplaintFields, 'address' | 'city' | 'pinCode'>>; errors?: Record<string, string>; message?: string } | null
+  body: { success?: boolean; code?: string; data?: Partial<Receipt & Pick<ComplaintFields, 'address' | 'city' | 'pinCode'>>; errors?: Record<string, string>; message?: string } | null
 }
 type Props = {
   submit: (payload: object, key: string | null, isCurrent: () => boolean) => Promise<SubmissionResult | null>
@@ -37,12 +41,34 @@ export default function ComplaintPage({ submit, onDashboard }: Props) {
   const [busy, setBusy] = useState(false)
   const [uncertain, setUncertain] = useState<Submission>()
   const [receipt, setReceipt] = useState<Receipt>()
+  const [duplicateAttempt, setDuplicateAttempt] = useState<Submission>()
+  const [duplicateReason, setDuplicateReason] = useState('')
   const active = useRef(false)
   const pending = useRef(false)
   const form = useRef<HTMLFormElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const confirmation = useRef<HTMLDialogElement>(null)
   const [confirmAction, setConfirmAction] = useState<'discard' | 'modified'>('discard')
+  function resetForAnotherComplaint() {
+    window.clearTimeout(lookupTimer.current)
+    locationRevision.current++
+    pending.current = false
+    setBusy(false)
+    setUncertain(undefined)
+    setFields({ ...emptyComplaint })
+    setImages([])
+    setCheckingPhotos(false)
+    setLocation(null)
+    setImageError('')
+    setLocationError('')
+    setLookupMessage('')
+    setLookupPending(false)
+    setErrors({})
+    setMessage('')
+    setReceipt(undefined)
+    setDuplicateAttempt(undefined)
+    setDuplicateReason('')
+  }
   const invalidateLocation = useCallback(() => {
     locationRevision.current++
     window.clearTimeout(lookupTimer.current)
@@ -127,9 +153,13 @@ export default function ComplaintPage({ submit, onDashboard }: Props) {
           && typeof body.data?.referenceNumber === 'string' && body.data.status === 'SUBMITTED') {
         setReceipt({ referenceNumber: body.data.referenceNumber, status: body.data.status })
         setUncertain(undefined)
+      } else if (response.status === 409 && body?.code === 'GEOGRAPHICAL_DUPLICATE') {
+        setDuplicateAttempt(attempt)
+        setDuplicateReason('')
+        setMessage(body.message ?? 'A similar issue has already been reported near this location.')
       } else if (response.status >= 500 || response.status === 201) {
         setUncertain(attempt)
-        setMessage('We could not confirm submission. Your complaint may already exist.')
+        setMessage('We could not confirm submission. Please retry the original submission.')
       } else {
         setImageError(body?.errors?.images ?? '')
         setLocationError(body?.errors?.latitude ?? body?.errors?.longitude ?? '')
@@ -188,13 +218,7 @@ export default function ComplaintPage({ submit, onDashboard }: Props) {
         <div className="complaint-actions">
           <button type="button" onClick={onDashboard}>Back to Dashboard</button>
           <button type="button" className="primary" onClick={() => {
-            setFields(emptyComplaint)
-            setImages([])
-            setLocation(null)
-            invalidateLocation()
-            setErrors({})
-            setMessage('')
-            setReceipt(undefined)
+            resetForAnotherComplaint()
           }}>Report Another Issue</button>
         </div>
       </section>
@@ -313,6 +337,24 @@ export default function ComplaintPage({ submit, onDashboard }: Props) {
               void send({ key: crypto.randomUUID(), payload: { ...payload, ...location }, images })
               }
             }}>{confirmAction === 'discard' ? 'Discard draft' : 'Acknowledge and submit'}</button>
+          </div>
+        </dialog>
+        <dialog className="card complaint-confirmation" open={Boolean(duplicateAttempt)} aria-labelledby="duplicate-title">
+          <h2 id="duplicate-title">A similar issue was reported nearby</h2>
+          <p role="status">A similar issue has already been reported near this location. If this is genuinely different, explain why before submitting.</p>
+          <label htmlFor="distinct-issue-reason">Why is this a separate issue?</label>
+          <textarea id="distinct-issue-reason" rows={4} value={duplicateReason}
+            onChange={event => setDuplicateReason(event.target.value)} minLength={20} maxLength={500} />
+          <p>{[...duplicateReason.trim()].length}/500 characters (minimum 20)</p>
+          <div className="complaint-actions">
+            <button type="button" onClick={() => { setDuplicateAttempt(undefined); setDuplicateReason('') }}>Cancel</button>
+            <button type="button" className="primary" disabled={duplicateReason.trim().length < 20 || busy}
+              onClick={() => {
+                if (!duplicateAttempt) return
+                const attempt = duplicateAttempt
+                setDuplicateAttempt(undefined)
+                void send({ ...attempt, payload: { ...attempt.payload, duplicateOverrideAcknowledged: true, distinctIssueReason: duplicateReason.trim() } })
+              }}>Submit as separate issue</button>
           </div>
         </dialog>
       </div>

@@ -24,8 +24,7 @@ public class ComplaintImageStorage {
 
     public ComplaintImageStorage(@Value("${civiclens.complaints.storage-root:}") String configuredRoot) throws IOException {
         if (configuredRoot.isBlank()) {
-            root = null;
-            return;
+            throw new IllegalStateException("CIVICLENS_COMPLAINTS_STORAGE_ROOT must be configured for complaint evidence");
         }
         var configured = Path.of(configuredRoot).toAbsolutePath().normalize();
         requirePrivate(configured);
@@ -45,7 +44,6 @@ public class ComplaintImageStorage {
     }
 
     public void write(UUID key, byte[] bytes) throws IOException {
-        if (root == null) throw new IllegalStateException("Complaint storage is not configured");
         var path = root.resolve(key.toString());
         var options = java.util.Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
         var channel = POSIX

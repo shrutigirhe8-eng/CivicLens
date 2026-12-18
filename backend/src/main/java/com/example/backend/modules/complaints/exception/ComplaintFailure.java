@@ -3,7 +3,7 @@ package com.example.backend.modules.complaints.exception;
 import java.util.Map;
 
 public final class ComplaintFailure extends RuntimeException {
-    public enum Kind { VALIDATION, CONFLICT, TOO_LARGE, UNSUPPORTED_MEDIA }
+    public enum Kind { VALIDATION, CONFLICT, GEOGRAPHICAL_DUPLICATE, TOO_LARGE, UNSUPPORTED_MEDIA }
 
     private final Kind kind;
     private final Map<String, String> errors;

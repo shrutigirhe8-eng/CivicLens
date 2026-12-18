@@ -221,6 +221,13 @@ test('protects deep links, supports manual replay and confirms the committed com
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('civiclens.')))).toEqual([])
   await page.getByRole('button', { name: 'Report Another Issue' }).click()
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('')
+  await fillComplaint(page)
+  await addRequiredEvidence(page)
+  await page.getByRole('button', { name: 'Submit Complaint' }).click()
+  await expect(page.getByRole('heading', { name: 'Complaint submitted' })).toBeVisible()
+  expect(requests).toHaveLength(2)
+  expect(requests[1].key).toMatch(/^[0-9a-f-]{36}$/)
+  expect(requests[1].key).not.toBe(requests[0].key)
   await page.reload()
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('')
 })
@@ -253,7 +260,9 @@ test('requires acknowledgement before a revised submission and ignores a respons
   expect(keys).toHaveLength(1)
   await page.getByRole('button', { name: 'Acknowledge and submit' }).click()
   await expect.poll(() => keys.length).toBe(2)
-  expect(keys[1]).not.toBe(keys[0])
+  // A duplicate-warning acknowledgement is a retry of the same logical
+  // submission and therefore reuses its original idempotency key.
+  expect(keys[1]).toBe(keys[0])
   await page.getByRole('banner').getByRole('link', { name: 'CivicLens' }).click()
   await expect(page).toHaveURL('/dashboard')
   const received = page.waitForResponse(path)
@@ -261,6 +270,19 @@ test('requires acknowledgement before a revised submission and ignores a respons
   await received
   await expect(page).toHaveURL('/dashboard')
   await expect(page.getByRole('heading', { name: 'Welcome, Aarav Sharma' })).toBeVisible()
+})
+
+test('does not show geographical duplicate UI for a generic server failure', async ({ page }) => {
+  await mockLogin(page)
+  await page.goto('/complaints/new')
+  await login(page)
+  await fillComplaint(page)
+  await addRequiredEvidence(page)
+  await page.route(path, route => route.fulfill({ status: 500,
+    json: { success: false, message: 'An unexpected error occurred' } }))
+  await page.getByRole('button', { name: 'Submit Complaint' }).click()
+  await expect(page.getByRole('alert')).toContainText('Please retry the original submission.')
+  await expect(page.getByRole('heading', { name: 'A similar issue was reported nearby' })).toHaveCount(0)
 })
 
 test('restores both report actions on landing after verification', async ({ page }) => {

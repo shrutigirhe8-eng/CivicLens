@@ -72,7 +72,10 @@ class ComplaintHttpTests {
 
     @DynamicPropertySource
     static void imageRoot(DynamicPropertyRegistry registry) throws Exception {
-        privateRoot = Files.createTempDirectory("civiclens-complaint-http-");
+        var configured = System.getenv("CIVICLENS_TEST_STORAGE_ROOT");
+        privateRoot = configured == null || configured.isBlank()
+                ? Files.createTempDirectory("civiclens-complaint-http-")
+                : Files.createDirectories(Path.of(configured).toAbsolutePath().normalize());
         registry.add("civiclens.complaints.storage-root", privateRoot::toString);
     }
 
@@ -176,6 +179,39 @@ class ComplaintHttpTests {
         var legacy = UUID.randomUUID();
         assertEquals(400, send(owner.token(), legacy, VALID, false, "application/json").statusCode());
         assertEquals(409, send(owner.token(), key, VALID, false, "application/json").statusCode());
+    }
+
+    @Test
+    void allowsOneCitizenToSubmitMultipleComplaintsWithDifferentKeys() throws Exception {
+        var owner = seed("CITIZEN");
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        assertEquals(201, sendMultipart(owner.token(), first, multipart(enriched(), photo())).statusCode());
+        var secondPayload = enriched().replace("21.1458004", "21.1468004");
+        assertEquals(201, sendMultipart(owner.token(), second, multipart(secondPayload, photo())).statusCode());
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM complaints WHERE citizen_id = ?", Integer.class, owner.id()));
+    }
+
+    @Test
+    void appliesCategoryAndDistanceDuplicateRules() throws Exception {
+        var firstCitizen = seed("CITIZEN");
+        var secondCitizen = seed("CITIZEN");
+        var location = enriched();
+        assertEquals(201, sendMultipart(firstCitizen.token(), UUID.randomUUID(), multipart(location, photo())).statusCode());
+
+        // Same category and coordinates is a geographical duplicate, regardless of citizen.
+        var duplicate = sendMultipart(secondCitizen.token(), UUID.randomUUID(), multipart(location, photo()));
+        assertEquals(409, duplicate.statusCode());
+        assertEquals("GEOGRAPHICAL_DUPLICATE", json.readTree(duplicate.body()).path("code").asString());
+
+        // A different category at the same coordinates is not an automatic duplicate.
+        var differentCategory = location.replace("STREET_LIGHTS", "ROADS_AND_POTHOLES");
+        assertEquals(201, sendMultipart(secondCitizen.token(), UUID.randomUUID(),
+                multipart(differentCategory, photo())).statusCode());
+
+        // About 111 metres away is outside the inclusive 25 metre radius.
+        var distant = location.replace("21.1458", "21.1468");
+        assertEquals(201, sendMultipart(secondCitizen.token(), UUID.randomUUID(), multipart(distant, photo())).statusCode());
     }
 
     @Test
